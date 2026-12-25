@@ -1,0 +1,171 @@
+name: Docker Build and Runtime Verification
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mnist-docker:
+    name: MNIST Docker build and run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mnist-project
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Docker environment
+        run: |
+          docker --version
+          docker compose version
+          mkdir -p runtime
+          docker --version > runtime/mnist-docker-version.txt
+          docker compose version >> runtime/mnist-docker-version.txt
+
+      - name: Validate Compose configuration
+        run: docker compose config > runtime/mnist-compose-config.yml
+
+      - name: Build image
+        run: docker compose build
+
+      - name: Start backend and frontend containers
+        run: docker compose up -d
+
+      - name: Wait for services and save health responses
+        run: |
+          for attempt in {1..60}; do
+            if curl -fsS http://127.0.0.1:8000/health > runtime/mnist-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS -o runtime/mnist-frontend.html http://127.0.0.1:8501/
+
+      - name: Run a real MNIST API prediction
+        run: |
+          python3 - <<'PY'
+          import json
+          image = [0.0] * 784
+          for y in range(5, 23):
+              for x in range(12, 16):
+                  image[y * 28 + x] = 1.0
+          with open("runtime/mnist-request.json", "w", encoding="utf-8") as handle:
+              json.dump({"image": image}, handle)
+          PY
+          curl -fsS -X POST \
+            -H "Content-Type: application/json" \
+            --data-binary @runtime/mnist-request.json \
+            http://127.0.0.1:8000/predict/normalized \
+            > runtime/mnist-prediction.json
+          python3 - <<'PY'
+          import json
+          with open("runtime/mnist-prediction.json", encoding="utf-8") as handle:
+              result = json.load(handle)
+          assert result["ok"] is True
+          assert len(result["probabilities"]) == 10
+          print("MNIST prediction:", result["prediction"], "confidence:", result["confidence"])
+          PY
+
+      - name: Save container evidence
+        if: always()
+        run: |
+          docker compose ps > runtime/mnist-compose-ps.txt || true
+          docker image ls mlweb-mnist:local > runtime/mnist-image.txt || true
+          docker compose logs > runtime/mnist-containers.log || true
+          docker stats --no-stream > runtime/mnist-docker-stats.txt || true
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down -v
+
+      - name: Upload MNIST Docker evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mnist-docker-evidence
+          path: mnist-project/runtime/
+          if-no-files-found: error
+
+  ufo-docker:
+    name: UFO Docker build and run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ufo-project
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Docker environment
+        run: |
+          mkdir -p runtime
+          docker --version
+          docker compose version
+          docker --version > runtime/ufo-docker-version.txt
+          docker compose version >> runtime/ufo-docker-version.txt
+
+      - name: Validate Compose configuration
+        run: docker compose config > runtime/ufo-compose-config.yml
+
+      - name: Build image
+        run: docker compose build
+
+      - name: Start backend and frontend containers
+        run: docker compose up -d
+
+      - name: Wait for services and save health responses
+        run: |
+          for attempt in {1..60}; do
+            if curl -fsS http://127.0.0.1:8001/health > runtime/ufo-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8001/health
+          curl -fsS -o runtime/ufo-frontend.html http://127.0.0.1:8502/
+
+      - name: Run a real UFO API prediction
+        run: |
+          curl -fsS -X POST \
+            -H "Content-Type: application/json" \
+            -d '{"country":"United States","region":"California","season":"Summer","year":2010,"month":7,"hour":21,"latitude":34.05,"longitude":-118.24,"encounter_seconds":300}' \
+            http://127.0.0.1:8001/predict \
+            > runtime/ufo-prediction.json
+          python3 - <<'PY'
+          import json
+          with open("runtime/ufo-prediction.json", encoding="utf-8") as handle:
+              result = json.load(handle)
+          assert result["ok"] is True
+          assert len(result["top5"]) == 5
+          print("UFO prediction:", result["predicted_shape"], "confidence:", result["confidence"])
+          PY
+
+      - name: Save container evidence
+        if: always()
+        run: |
+          docker compose ps > runtime/ufo-compose-ps.txt || true
+          docker image ls mlweb-ufo:local > runtime/ufo-image.txt || true
+          docker compose logs > runtime/ufo-containers.log || true
+          docker stats --no-stream > runtime/ufo-docker-stats.txt || true
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down -v
+
+      - name: Upload UFO Docker evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ufo-docker-evidence
+          path: ufo-project/runtime/
+          if-no-files-found: error
