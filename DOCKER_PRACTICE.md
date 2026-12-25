@@ -60,6 +60,13 @@ docker compose ps
 docker compose logs --tail=100
 ```
 
+Published image alternative from any machine:
+
+```powershell
+docker pull ghcr.io/xinchenxuan55/ml-web-app-docker-mnist:latest
+docker run --rm --name mnist-api -p 8000:8000 ghcr.io/xinchenxuan55/ml-web-app-docker-mnist:latest
+```
+
 Verify:
 
 ```powershell
@@ -84,6 +91,13 @@ docker compose build
 docker compose up -d
 docker compose ps
 docker compose logs --tail=100
+```
+
+Published image alternative:
+
+```powershell
+docker pull ghcr.io/xinchenxuan55/ml-web-app-docker-ufo:latest
+docker run --rm --name ufo-api -p 8001:8001 ghcr.io/xinchenxuan55/ml-web-app-docker-ufo:latest
 ```
 
 Verify:

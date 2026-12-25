@@ -50,6 +50,19 @@ runs on Ubuntu and actually:
    `ufo-docker-evidence`;
 8. stops and removes all containers.
 
+On successful `push` runs, the workflow also publishes both images to GitHub
+Container Registry:
+
+- `ghcr.io/xinchenxuan55/ml-web-app-docker-mnist:latest`
+- `ghcr.io/xinchenxuan55/ml-web-app-docker-ufo:latest`
+
+Teacher inspection can therefore use any machine with Docker:
+
+```bash
+docker pull ghcr.io/xinchenxuan55/ml-web-app-docker-mnist:latest
+docker pull ghcr.io/xinchenxuan55/ml-web-app-docker-ufo:latest
+```
+
 ## Docker note
 
 The Dockerfiles and compose files are included for both projects. This Windows
